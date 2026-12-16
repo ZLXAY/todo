@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -12,13 +14,26 @@ import (
 type Task struct {
 	ID    int
 	Title string
+	Done  bool
 }
 
 func main() {
 
-	var tasks []Task
+	const file = "data.json"
+
+	tasks, err := loadTasks(file)
+	if err != nil {
+		fmt.Println("Ошибка загрузки:", err)
+		return
+	}
 
 	nextID := 1
+
+	for _, task := range tasks {
+		if task.ID >= nextID {
+			nextID = task.ID + 1
+		}
+	}
 
 	scanner := bufio.NewScanner(os.Stdin)
 
@@ -37,7 +52,7 @@ func main() {
 		switch choice {
 		case "1":
 			for _, task := range tasks {
-				fmt.Println(task.ID, task.Title)
+				fmt.Printf("ID: %d, Title: %s, Status: %t\n", task.ID, task.Title, task.Done)
 			}
 		case "2":
 			fmt.Println("Напиши, свой план:")
@@ -46,8 +61,16 @@ func main() {
 			newTask := Task{
 				ID:    nextID,
 				Title: taskUser,
+				Done:  false,
 			}
 			tasks = append(tasks, newTask)
+
+			if err := saveTasks(file, tasks); err != nil {
+				fmt.Println("Ошибка сохранения:", err)
+				return
+			}
+			fmt.Println("Успешно сохранено!")
+
 			nextID++
 		case "3":
 			fmt.Println("Напиши ID, удаляемого таска:")
@@ -64,6 +87,10 @@ func main() {
 			for i, task := range tasks {
 				if task.ID == deleteID {
 					tasks = slices.Delete(tasks, i, i+1)
+					if err := saveTasks(file, tasks); err != nil {
+						fmt.Println("Ошибка сохранения:", err)
+						return
+					}
 					fmt.Println("Задача успешно удалена! (наверное :) )")
 					found = true
 					break
@@ -87,5 +114,33 @@ func mainMenu() {
 	fmt.Println("3. Remove from list a tusk")
 	fmt.Println("0. Exit.")
 	fmt.Println("<----------------------------->")
+
+}
+
+func loadTasks(filename string) ([]Task, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return []Task{}, nil
+		}
+		return nil, err
+	}
+	if len(data) == 0 {
+		return []Task{}, nil
+	}
+
+	var tasks []Task
+	if err := json.Unmarshal(data, &tasks); err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
+func saveTasks(filename string, tasks []Task) error {
+	data, err := json.MarshalIndent(tasks, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filename, data, 0644)
 
 }
